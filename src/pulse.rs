@@ -118,6 +118,8 @@ fn app_stream(source: Source, streams: &[Value]) -> Result<(u32, u64)> {
         ],
         Source::Edge => &["msedge", "microsoft edge", "microsoft-edge"],
         Source::Firefox => &["firefox", "firefox-esr"],
+        Source::Brave => &["brave", "brave-browser", "brave browser"],
+        Source::Opera => &["opera", "opera-stable"],
         Source::System => anyhow::bail!(Issue::CaptureLost),
     };
     let matches = |s: &&Value| {
@@ -239,6 +241,13 @@ mod tests {
         assert_eq!(app_stream(Source::Discord, &streams).unwrap(), (15, 2));
         assert_eq!(app_stream(Source::Firefox, &streams).unwrap(), (23, 3));
         assert!(app_stream(Source::Chrome, &streams).is_err());
+        let browsers = [
+            json!({"index":25,"sink":3,"properties":{"application.process.binary":"brave"}}),
+            json!({"index":26,"sink":3,"properties":{"application.process.binary":"opera"}}),
+        ];
+        assert_eq!(app_stream(Source::Brave, &browsers).unwrap(), (25, 3));
+        assert_eq!(app_stream(Source::Opera, &browsers).unwrap(), (26, 3));
+        assert!(app_stream(Source::Chrome, &browsers).is_err());
         let duplicate = [streams[0].clone(), streams[0].clone()];
         assert_eq!(
             Issue::from_error(&app_stream(Source::Discord, &duplicate).unwrap_err()),

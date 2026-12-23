@@ -1,14 +1,5 @@
 use super::icons::{self, Icon};
 use eframe::egui::{self, epaint::text::TextWrapping, *};
-pub const WHITE: Color32 = Color32::WHITE;
-pub const PAGE: Color32 = Color32::from_rgb(243, 246, 247);
-pub const INK: Color32 = Color32::from_rgb(22, 53, 69);
-pub const MUTED: Color32 = Color32::from_rgb(78, 105, 119);
-pub const TEAL: Color32 = Color32::from_rgb(0, 121, 104);
-pub const GREEN: Color32 = Color32::from_rgb(0, 167, 138);
-pub const LINE: Color32 = Color32::from_rgb(218, 229, 233);
-pub const TINT: Color32 = Color32::from_rgb(220, 241, 236);
-pub const RED: Color32 = Color32::from_rgb(198, 64, 62);
 pub fn font(size: f32, bold: bool) -> FontId {
     FontId::new(
         if size >= 25. { size * 0.95 } else { size * 0.9 },
@@ -50,34 +41,42 @@ pub fn setup(ctx: &Context) {
         }
     }
     ctx.set_fonts(fonts);
-    let mut style = Style {
-        visuals: Visuals::light(),
-        ..Default::default()
-    };
-    style.visuals.panel_fill = PAGE;
-    style.visuals.window_fill = WHITE;
-    style.visuals.window_stroke = Stroke::new(1f32, LINE);
-    style.visuals.window_corner_radius = 14.into();
-    style.visuals.override_text_color = Some(INK);
-    style.visuals.selection.bg_fill = Color32::from_rgb(177, 230, 219);
-    style.visuals.selection.stroke = Stroke::new(1.5f32, TEAL);
-    style.visuals.widgets.hovered.weak_bg_fill = TINT;
-    style.visuals.widgets.inactive.weak_bg_fill = PAGE;
-    style.visuals.widgets.active.weak_bg_fill = TINT;
-    style.visuals.widgets.inactive.bg_stroke = Stroke::new(1f32, LINE);
-    style.visuals.widgets.hovered.bg_stroke = Stroke::new(1f32, TEAL);
-    style.visuals.widgets.hovered.fg_stroke = Stroke::new(1f32, TEAL);
-    style.visuals.widgets.active.fg_stroke = Stroke::new(1f32, TEAL);
-    style.text_styles.insert(TextStyle::Body, font(16., false));
-    style.text_styles.insert(TextStyle::Button, font(16., true));
-    style
-        .text_styles
-        .insert(TextStyle::Heading, font(20., true));
-    style.spacing.window_margin = 16.into();
-    style.spacing.interact_size.y = 32.;
-    style.spacing.button_padding = vec2(10., 6.);
-    style.spacing.item_spacing = vec2(8., 6.);
-    ctx.set_style(style);
+    ctx.set_theme(Theme::Light);
+    for mode in [Theme::Light, Theme::Dark] {
+        let colors = crate::theme::palette(mode == Theme::Dark);
+        let mut style = Style {
+            visuals: if mode == Theme::Dark {
+                Visuals::dark()
+            } else {
+                Visuals::light()
+            },
+            ..Default::default()
+        };
+        style.visuals.panel_fill = colors.page;
+        style.visuals.window_fill = colors.surface;
+        style.visuals.window_stroke = Stroke::new(1f32, colors.line);
+        style.visuals.window_corner_radius = 14.into();
+        style.visuals.override_text_color = Some(colors.ink);
+        style.visuals.selection.bg_fill = colors.selection;
+        style.visuals.selection.stroke = Stroke::new(1.5f32, colors.teal);
+        style.visuals.widgets.hovered.weak_bg_fill = colors.tint;
+        style.visuals.widgets.inactive.weak_bg_fill = colors.page;
+        style.visuals.widgets.active.weak_bg_fill = colors.tint;
+        style.visuals.widgets.inactive.bg_stroke = Stroke::new(1f32, colors.line);
+        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1f32, colors.teal);
+        style.visuals.widgets.hovered.fg_stroke = Stroke::new(1f32, colors.teal);
+        style.visuals.widgets.active.fg_stroke = Stroke::new(1f32, colors.teal);
+        style.text_styles.insert(TextStyle::Body, font(16., false));
+        style.text_styles.insert(TextStyle::Button, font(16., true));
+        style
+            .text_styles
+            .insert(TextStyle::Heading, font(20., true));
+        style.spacing.window_margin = 16.into();
+        style.spacing.interact_size.y = 32.;
+        style.spacing.button_padding = vec2(10., 6.);
+        style.spacing.item_spacing = vec2(8., 6.);
+        ctx.set_style_of(mode, style);
+    }
 }
 pub fn area(origin: Pos2, x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::from_min_size(origin + vec2(x, y), vec2(w.max(1.), h))
@@ -92,8 +91,14 @@ pub fn card(ui: &Ui, r: Rect, radius: u8, fill: Color32, stroke: Color32) {
     );
 }
 pub fn caption(ui: &Ui, at: Pos2, text: &str) {
-    ui.painter()
-        .text(at, Align2::LEFT_CENTER, text, font(15., false), MUTED);
+    let colors = crate::theme::colors(ui);
+    ui.painter().text(
+        at,
+        Align2::LEFT_CENTER,
+        text,
+        font(15., false),
+        colors.muted,
+    );
 }
 pub fn single(ui: &Ui, r: Rect, text: &str, f: FontId, color: Color32) {
     let mut job = egui::text::LayoutJob::simple_singleline(text.into(), f, color);
@@ -129,6 +134,7 @@ pub fn button(
     tone: Tone,
     enabled: bool,
 ) -> bool {
+    let colors = crate::theme::colors(ui);
     use Tone::*;
     let enabled = enabled && ui.is_enabled();
     let resp = ui.interact(
@@ -143,17 +149,17 @@ pub fn button(
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, hint));
     let hover = enabled && resp.hovered();
     let (mut fill, mut color, mut border) = match tone {
-        Primary => (TEAL, WHITE, TEAL),
-        Soft => (TINT, TEAL, TINT),
-        Outline => (WHITE, INK, LINE),
-        Quiet => (PAGE, INK, PAGE),
-        Warn => (WHITE, RED, LINE),
-        Plain => (Color32::TRANSPARENT, MUTED, Color32::TRANSPARENT),
-        Accent => (WHITE, TEAL, LINE),
+        Primary => (colors.teal, colors.surface, colors.teal),
+        Soft => (colors.tint, colors.teal, colors.tint),
+        Outline => (colors.surface, colors.ink, colors.line),
+        Quiet => (colors.page, colors.ink, colors.page),
+        Warn => (colors.surface, colors.red, colors.line),
+        Plain => (Color32::TRANSPARENT, colors.muted, Color32::TRANSPARENT),
+        Accent => (colors.surface, colors.teal, colors.line),
     };
     if !enabled {
         if matches!(tone, Primary) {
-            fill = Color32::from_rgb(123, 184, 175);
+            fill = colors.disabled;
             border = fill;
         } else {
             color = color.gamma_multiply(0.56);
@@ -162,17 +168,21 @@ pub fn button(
         }
     } else if hover {
         fill = match tone {
-            Primary => Color32::from_rgb(0, 98, 86),
-            Warn => Color32::from_rgb(255, 236, 234),
-            _ => TINT,
+            Primary => colors.pressed,
+            Warn => colors.danger_bg,
+            _ => colors.tint,
         };
-        border = if matches!(tone, Warn) { RED } else { TEAL };
+        border = if matches!(tone, Warn) {
+            colors.red
+        } else {
+            colors.teal
+        };
     }
     if resp.has_focus() {
         ui.painter().rect_stroke(
             r.expand(2.),
             11,
-            Stroke::new(1.5f32, GREEN),
+            Stroke::new(1.5f32, colors.green),
             StrokeKind::Outside,
         );
     }
@@ -207,6 +217,7 @@ pub fn button(
     clicked
 }
 pub fn pick(ui: &mut Ui, r: Rect, label: &str, idx: &mut usize, items: &[&str], bold: bool) {
+    let colors = crate::theme::colors(ui);
     let id = ui.make_persistent_id(label);
     let popup = id.with("menu");
     let response = ui
@@ -218,13 +229,13 @@ pub fn pick(ui: &mut Ui, r: Rect, label: &str, idx: &mut usize, items: &[&str], 
     }
     let open = ui.memory(|m| m.is_popup_open(popup));
     let border = if open || response.has_focus() || response.hovered() {
-        TEAL
+        colors.teal
     } else if r.width() < 85. {
-        WHITE
+        colors.surface
     } else {
-        LINE
+        colors.line
     };
-    card(ui, r, 10, WHITE, border);
+    card(ui, r, 10, colors.surface, border);
     let value = items.get(*idx).copied().unwrap_or(label);
     single(
         ui,
@@ -232,12 +243,17 @@ pub fn pick(ui: &mut Ui, r: Rect, label: &str, idx: &mut usize, items: &[&str], 
         value,
         font(16., bold),
         if items.get(*idx).is_some() {
-            INK
+            colors.ink
         } else {
-            MUTED
+            colors.muted
         },
     );
-    icons::draw(ui, r.right_center() - vec2(17., 0.), Icon::Chevron, MUTED);
+    icons::draw(
+        ui,
+        r.right_center() - vec2(17., 0.),
+        Icon::Chevron,
+        colors.muted,
+    );
     let screen = ui.ctx().screen_rect();
     let above = r.bottom() + ((items.len() as f32) * 38. + 20.).min(245.) > screen.bottom()
         && r.center().y > screen.center().y;
@@ -251,21 +267,68 @@ pub fn pick(ui: &mut Ui, r: Rect, label: &str, idx: &mut usize, items: &[&str], 
         popup,
         &response,
         side,
-        PopupCloseBehavior::CloseOnClick,
+        PopupCloseBehavior::CloseOnClickOutside,
         |ui| {
-            let w = (r.width() - 14.).max(55.).min(screen.width() - 30.);
+            let w = (r.width() - 14.).max(64.).min(screen.width() - 30.);
             ui.set_width(w);
             ScrollArea::vertical().max_height(220.).show(ui, |ui| {
                 if items.is_empty() {
                     ui.label(label);
                 }
+                ui.spacing_mut().item_spacing.y = 0.;
                 for (i, &name) in items.iter().enumerate() {
-                    let select = Button::new(RichText::new(name).font(font(15.5, i == *idx)))
-                        .wrap()
-                        .selected(i == *idx)
-                        .frame(i == *idx);
-                    if ui.add_sized([w, 32.], select).clicked() {
+                    let selected = i == *idx;
+                    let width = ui.available_width();
+                    let text = ui.painter().layout(
+                        name.to_owned(),
+                        font(15.5, selected),
+                        colors.ink,
+                        (width - 36.).max(24.),
+                    );
+                    let size = vec2(width, (text.size().y + 12.).max(38.));
+                    let (row, item) = ui.allocate_exact_size(size, Sense::click());
+                    item.widget_info(|| {
+                        WidgetInfo::selected(
+                            WidgetType::SelectableLabel,
+                            ui.is_enabled(),
+                            selected,
+                            name,
+                        )
+                    });
+                    let hover = item.hovered() || item.has_focus();
+                    let painter = ui.painter();
+                    if selected || hover {
+                        let fill = match (selected, hover) {
+                            (true, true) => colors.selected_hover,
+                            (true, false) => colors.selected,
+                            _ => colors.tint,
+                        };
+                        painter.rect_filled(row.shrink2(vec2(0., 1.)), 6, fill);
+                    }
+                    if i > 0 {
+                        painter.hline(
+                            row.shrink(6.).x_range(),
+                            row.top(),
+                            Stroke::new(1f32, colors.line),
+                        );
+                    }
+                    painter.galley(
+                        row.left_center() + vec2(8., -text.size().y * 0.5),
+                        text,
+                        colors.ink,
+                    );
+                    if selected {
+                        icons::draw(
+                            ui,
+                            row.right_center() - vec2(14., 0.),
+                            Icon::Check,
+                            colors.teal,
+                        );
+                    }
+                    if item.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                         *idx = i;
+                        ui.memory_mut(|m| m.close_popup());
+                        ui.ctx().request_repaint();
                     }
                 }
             });
@@ -283,6 +346,7 @@ pub fn slider(
     value: &mut i32,
     range: std::ops::RangeInclusive<i32>,
 ) {
+    let colors = crate::theme::colors(ui);
     let (lo, hi) = (*range.start(), *range.end());
     let rail = r.shrink2(vec2(8., 0.));
     let resp = ui
@@ -309,25 +373,31 @@ pub fn slider(
         Align2::RIGHT_CENTER,
         display,
         font(14.5, true),
-        TEAL,
+        colors.teal,
     );
     p.rect_filled(
         area(r.min, 0., track - r.top() - 2.4, r.width(), 4.8),
         3,
-        LINE,
+        colors.line,
     );
     p.rect_filled(
         area(r.min, 0., track - r.top() - 2.4, x - r.left(), 4.8),
         3,
-        GREEN,
+        colors.green,
     );
     if resp.has_focus() || resp.hovered() {
-        p.circle_filled(pos2(x, track), 11., TINT);
+        p.circle_filled(pos2(x, track), 11., colors.tint);
     }
-    p.circle(pos2(x, track), 7., WHITE, Stroke::new(2.8f32, TEAL));
+    p.circle(
+        pos2(x, track),
+        7.,
+        colors.surface,
+        Stroke::new(2.8f32, colors.teal),
+    );
 }
 
 pub fn copy_translation(ui: &mut Ui, r: Rect, text: &str, lang: usize) {
+    let colors = crate::theme::colors(ui);
     let label = ["Copiar tradução", "Copy translation", "Скопировать перевод"][lang];
     let done = ["Copiado", "Copied", "Скопировано"][lang];
     let id = ui.make_persistent_id("translation-copy");
@@ -369,27 +439,27 @@ pub fn copy_translation(ui: &mut Ui, r: Rect, text: &str, lang: usize) {
         ui.painter().rect_stroke(
             r.expand(2.),
             10,
-            Stroke::new(1.5f32, GREEN),
+            Stroke::new(1.5f32, colors.green),
             StrokeKind::Outside,
         );
     }
     if copied {
-        ui.painter().circle_filled(r.center(), 10., TEAL);
-        icons::draw(ui, r.center(), Icon::Check, WHITE);
+        ui.painter().circle_filled(r.center(), 10., colors.teal);
+        icons::draw(ui, r.center(), Icon::Check, colors.surface);
         ui.painter().text(
             r.left_center() - vec2(3., 0.),
             Align2::RIGHT_CENTER,
             done,
             font(15., true),
-            TEAL,
+            colors.teal,
         );
     } else {
         let tint = if !enabled {
-            MUTED.gamma_multiply(0.55)
+            colors.muted.gamma_multiply(0.55)
         } else if response.hovered() {
-            TEAL
+            colors.teal
         } else {
-            MUTED
+            colors.muted
         };
         icons::draw(ui, r.center(), Icon::Copy, tint);
     }
@@ -460,5 +530,76 @@ mod copy_tests {
         frame(3., Some(true), "Olá");
         frame(3.1, Some(false), "Olá");
         assert_eq!(frame(3.2, None, "Hello"), (false, None));
+    }
+}
+
+#[cfg(test)]
+mod picker_tests {
+    use super::*;
+
+    #[test]
+    fn one_click_near_the_divider_selects_and_closes_the_menu() {
+        let ctx = Context::default();
+        setup(&ctx);
+        let mut selected = 0;
+        let mut frame = |pos: Pos2, press: Option<bool>| {
+            let mut events = vec![Event::PointerMoved(pos)];
+            if let Some(pressed) = press {
+                events.push(Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            let output = ctx.run(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    CentralPanel::default().show(ctx, |ui| {
+                        pick(
+                            ui,
+                            area(Pos2::ZERO, 20., 20., 180., 40.),
+                            "To",
+                            &mut selected,
+                            &["Português", "English", "Русский"],
+                            true,
+                        );
+                    });
+                },
+            );
+            (selected, output.shapes)
+        };
+        let trigger = pos2(70., 40.);
+        frame(trigger, None);
+        frame(trigger, Some(true));
+        frame(trigger, Some(false));
+        frame(trigger, None);
+        // Allow the popup fade-in to finish before checking its colors.
+        for _ in 0..12 {
+            frame(trigger, None);
+        }
+        let (_, shapes) = frame(trigger, None);
+        let center = shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.job.text == "English" => {
+                    Some(t.pos.y + t.galley.size().y / 2.)
+                }
+                _ => None,
+            })
+            .expect("visible second option");
+        let dividers = shapes.iter().filter(|s| matches!(&s.shape, Shape::LineSegment {points, stroke} if stroke.color == crate::theme::LIGHT.line && points[0].y == points[1].y)).count();
+        assert_eq!(dividers, 2);
+        let target = pos2(181., center - 17.);
+        let (_, hovered) = frame(target, None);
+        frame(target, Some(true));
+        assert_eq!(frame(target, Some(false)).0, 1);
+        assert!(!ctx.memory(|m| m.any_popup_open()));
+        assert!(hovered.iter().any(
+            |s| matches!(&s.shape, Shape::Rect(r) if r.rect.contains(target) && r.fill == crate::theme::LIGHT.tint)
+        ));
     }
 }

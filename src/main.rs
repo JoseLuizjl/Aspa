@@ -9,6 +9,7 @@ mod background;
 mod captions;
 mod controls;
 mod guide;
+mod history;
 use aspa::issue::Issue;
 use guide::Guide;
 #[cfg_attr(target_os = "linux", path = "linux_desktop.rs")]
@@ -16,9 +17,10 @@ mod desktop;
 mod icons;
 mod memory_ui;
 mod shortcuts;
+mod theme;
 mod view;
 use eframe::egui;
-use std::{collections::VecDeque, sync::Arc};
+use std::sync::Arc;
 type Devices = Vec<(String, aspa::audio::Device)>;
 fn main_viewport() -> egui::ViewportBuilder {
     let img = image::load_from_memory_with_format(
@@ -46,6 +48,12 @@ fn main() -> eframe::Result {
         opts,
         Box::new(|cc| {
             let mut app = App::new(&cc.egui_ctx)?;
+            app.theme_path = shortcuts::Preferences::path()
+                .ok()
+                .map(|path| path.with_file_name("theme"));
+            if let Some(path) = &app.theme_path {
+                theme::restore(&cc.egui_ctx, path);
+            }
             app.load_memory();
             app.background = background::Background::install(cc, app.lang);
             Ok(Box::new(app))
@@ -53,6 +61,7 @@ fn main() -> eframe::Result {
     )
 }
 struct App {
+    theme_path: Option<std::path::PathBuf>,
     background: background::Background,
     services: Arc<Services>,
     storage: memory_ui::Settings,
@@ -67,7 +76,7 @@ struct App {
     mix: Mix,
     text: String,
     translated: String,
-    history: VecDeque<(String, String)>,
+    history: history::History,
     cap_source: Source,
     cap_output: Option<String>,
     cap_from: usize,
@@ -76,6 +85,7 @@ struct App {
     cap: Option<Session>,
     captions: bool,
     show_original: bool,
+    caption_view: captions::CaptionView,
     guide: Option<Guide>,
     error: Option<Issue>,
     cap_error: Option<Issue>,
@@ -88,6 +98,7 @@ impl App {
     fn new(ctx: &egui::Context) -> anyhow::Result<Self> {
         controls::setup(ctx);
         let mut app = Self {
+            theme_path: None,
             background: background::Background::default(),
             services: Arc::new(Services::new()?),
             storage: memory_ui::Settings::default(),
@@ -102,7 +113,7 @@ impl App {
             mix: Mix::default(),
             text: String::new(),
             translated: String::new(),
-            history: VecDeque::new(),
+            history: Default::default(),
             cap_source: Source::default(),
             cap_output: None,
             cap_from: 1,
@@ -111,6 +122,7 @@ impl App {
             cap: None,
             captions: false,
             show_original: true,
+            caption_view: Default::default(),
             guide: None,
             error: None,
             cap_error: None,
@@ -196,6 +208,8 @@ impl App {
         };
         if cap {
             self.cap_error = None;
+            self.caption_view.draft = None;
+            self.caption_view.pending = None;
             self.cap = Some(job.start());
         } else {
             self.error = None;
@@ -203,6 +217,7 @@ impl App {
             self.tts = None;
             self.tr = None;
             self.actual.clear();
+            self.history.start_job();
             self.active = Some(job.start());
         }
     }
@@ -214,6 +229,7 @@ impl App {
             };
             let mode = s.mode;
             for update in s.rx.try_iter() {
+                self.history.observe(mode, &update, s.from, s.to);
                 match update {
                     Update::Heard(text, ms) if !cap => {
                         self.text = text;
@@ -222,13 +238,15 @@ impl App {
                         self.tr = None;
                         self.tts = None;
                     }
-                    Update::Heard(..) => {}
-                    Update::Translated(src, dst, _) if cap => {
-                        if self.history.len() >= 80 {
-                            self.history.pop_front();
-                        }
-                        self.history.push_back((src, dst));
+                    Update::Preview(text) => {
+                        self.caption_view.draft = (!text.is_empty()).then_some(text)
                     }
+                    Update::Untranslated(_) => self.caption_view.pending = None,
+                    Update::Heard(text, _) => {
+                        self.caption_view.draft = None;
+                        self.caption_view.pending = Some(text);
+                    }
+                    Update::Translated(..) if cap => self.caption_view.pending = None,
                     Update::Translated(src, dst, ms) => {
                         if mode != Mode::Replay {
                             self.text = src;
@@ -304,6 +322,73 @@ mod tests {
         }
     }
     #[test]
+    fn compact_theme_button_keeps_the_editor_and_captions_dark() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx).unwrap();
+        let pos = egui::pos2(88., 31.);
+        let render = |app: &mut App, pressed: Option<bool>| {
+            let mut events = vec![egui::Event::PointerMoved(pos)];
+            if let Some(pressed) = pressed {
+                events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(348., 410.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| app.render(ctx),
+            )
+        };
+        render(&mut app, None);
+        render(&mut app, Some(true));
+        render(&mut app, Some(false));
+        assert!(ctx.style().visuals.dark_mode);
+        assert!(!app.background.editing());
+        for captions in [false, true] {
+            app.captions = captions;
+            for _ in 0..3 {
+                render(&mut app, None);
+            }
+            let output = render(&mut app, None);
+            assert!(output.shapes.iter().any(
+                |s| matches!(&s.shape,egui::Shape::Rect(rect) if rect.fill==theme::DARK.surface)
+            ));
+            assert!(!output.shapes.iter().any(
+                |s| matches!(&s.shape,egui::Shape::Rect(rect) if rect.fill==theme::LIGHT.surface)
+            ));
+        }
+    }
+
+    #[test]
+    fn theme_starts_light_and_persists_both_choices() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&ctx).unwrap();
+        let path = std::env::temp_dir().join(format!("aspa-theme-{}", std::process::id()));
+        app.theme_path = Some(path.clone());
+        frame(&mut app, &ctx, vec![]);
+        assert!(!ctx.style().visuals.dark_mode);
+        for dark in [true, false] {
+            click(&mut app, &ctx, 166., 31.);
+            frame(&mut app, &ctx, vec![]);
+            assert_eq!(ctx.style().visuals.dark_mode, dark);
+            let restored = egui::Context::default();
+            theme::restore(&restored, &path);
+            assert_eq!(restored.style().visuals.dark_mode, dark);
+            assert_eq!(ctx.style().visuals.panel_fill, theme::palette(dark).page);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn startup_language_only_affects_the_interface() {
         let ctx = egui::Context::default();
         let mut app = App::new(&ctx).unwrap();
@@ -350,24 +435,41 @@ mod tests {
     }
 
     #[test]
-    fn calls_and_info_open_different_guides() {
+    fn both_guides_block_background_clicks_until_closed() {
         let ctx = egui::Context::default();
         let mut app = App::new(&ctx).unwrap();
         for _ in 0..2 {
             frame(&mut app, &ctx, vec![]);
         }
-        click(&mut app, &ctx, 505., 31.);
-        assert_eq!(app.guide, Some(Guide::Calls));
-        frame(&mut app, &ctx, vec![]);
-        click(&mut app, &ctx, 638., 714.);
-        assert_eq!(app.guide, Some(Guide::Basics));
-        for lang in 0..3 {
-            app.lang = lang;
-            assert_ne!(Guide::Basics.title(lang), Guide::Calls.title(lang));
+        for (guide, x, y) in [(Guide::Calls, 505., 31.), (Guide::Basics, 638., 714.)] {
+            click(&mut app, &ctx, x, y);
+            assert_eq!(app.guide, Some(guide));
+            for _ in 0..3 {
+                frame(&mut app, &ctx, vec![]);
+            }
+            click(&mut app, &ctx, 401., 31.);
+            assert!(!app.captions);
+            click(&mut app, &ctx, 638., 714.);
+            assert_eq!(app.guide, Some(guide));
+            let rect = ctx.memory(|m| m.area_rect(egui::Id::new("guide"))).unwrap();
+            let close = rect.right_top() + egui::vec2(-34., 34.);
+            let output = ctx.run(
+                egui::RawInput {
+                    events: vec![egui::Event::PointerMoved(close)],
+                    ..Default::default()
+                },
+                |ctx| app.render(ctx),
+            );
+            assert_eq!(
+                output.platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand
+            );
+            click(&mut app, &ctx, close.x, close.y);
+            assert_eq!(app.guide, None);
             frame(&mut app, &ctx, vec![]);
         }
-        click(&mut app, &ctx, 638., 714.);
-        assert_eq!(app.guide, None);
+        click(&mut app, &ctx, 401., 31.);
+        assert!(app.captions);
     }
 
     #[test]

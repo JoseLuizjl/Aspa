@@ -18,6 +18,8 @@ impl Source {
             Self::Chrome => &["chrome.exe"],
             Self::Edge => &["msedge.exe"],
             Self::Firefox => &["firefox.exe"],
+            Self::Brave => &["brave.exe"],
+            Self::Opera => &["opera.exe"],
             Self::System => &[],
         }
     }
@@ -102,6 +104,21 @@ mod tests {
                 Issue::from_error(&source.root(&[(10, 1), (11, 1)]).unwrap_err()),
                 Issue::MultipleApps
             );
+        }
+    }
+    #[test]
+    fn browser_sources_are_distinct() {
+        for (source, exe) in [
+            (Source::Brave, "brave.exe"),
+            (Source::Opera, "opera.exe"),
+            (Source::Chrome, "chrome.exe"),
+        ] {
+            assert!(source.is_browser());
+            let owners: Vec<_> = SOURCES
+                .into_iter()
+                .filter(|s| s.executables().contains(&exe))
+                .collect();
+            assert_eq!(owners, [source]);
         }
     }
     #[test]

@@ -1,7 +1,7 @@
-use super::controls::WHITE;
 use eframe::egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, Ui, vec2};
 
 pub fn mark(ui: &Ui, origin: Pos2) {
+    let colors = crate::theme::colors(ui);
     // Split the outline at the inner notch for convex fills.
     for (color, path) in [
         (
@@ -41,7 +41,7 @@ pub fn mark(ui: &Ui, origin: Pos2) {
             ][..],
         ),
         (
-            Color32::from_rgb(16, 68, 87),
+            colors.brand,
             &[
                 (22, 57),
                 (38, 38),
@@ -66,6 +66,10 @@ pub fn mark(ui: &Ui, origin: Pos2) {
 pub enum Icon {
     Keyboard,
     Cc,
+    Sun,
+    Moon,
+    Trash,
+    History,
     Phones,
     Swap,
     Mic,
@@ -74,7 +78,7 @@ pub enum Icon {
     Translate,
     Replay,
     Play,
-    Shield,
+    Latest,
     Stop,
     Tune,
     Reset,
@@ -86,6 +90,7 @@ pub enum Icon {
     Chevron,
 }
 pub fn draw(ui: &Ui, center: Pos2, icon: Icon, color: Color32) {
+    let colors = crate::theme::colors(ui);
     use Icon::*;
     let painter = ui.painter();
     let pt = |x: f32, y: f32| center + vec2(x - 10., y - 10.);
@@ -132,6 +137,38 @@ pub fn draw(ui: &Ui, center: Pos2, icon: Icon, color: Color32) {
             outline(2., 3.5, 16., 13., 2);
             line(&[(9, 8), (7, 8), (6, 9), (6, 11), (7, 12), (9, 12)]);
             line(&[(15, 8), (13, 8), (12, 9), (12, 11), (13, 12), (15, 12)]);
+        }
+        Sun => {
+            painter.circle_stroke(center, 4., pen);
+            for i in 0..8 {
+                let ray = eframe::egui::Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
+                painter.line_segment([center + ray * 6.5, center + ray * 9.], pen);
+            }
+        }
+        Moon => {
+            arc(8., 0., 270.);
+            let offset = vec2(5., -5.);
+            painter.add(Shape::line(
+                (0..=24)
+                    .map(|i| {
+                        let angle = (59. + i as f32 * 152. / 24.).to_radians();
+                        center + offset + vec2(angle.cos(), angle.sin()) * 5.83
+                    })
+                    .collect(),
+                pen,
+            ));
+        }
+        Trash => {
+            line(&[(3, 5), (17, 5)]);
+            line(&[(7, 5), (7, 2), (13, 2), (13, 5)]);
+            line(&[(5, 5), (6, 18), (14, 18), (15, 5)]);
+            line(&[(9, 9), (9, 14)]);
+            line(&[(11, 9), (11, 14)]);
+        }
+        History => {
+            arc(7.5, -145., 175.);
+            line(&[(2, 2), (2, 7), (7, 7)]);
+            line(&[(10, 6), (10, 10), (14, 12)]);
         }
         Phones => {
             arc(7., 180., 360.);
@@ -190,25 +227,16 @@ pub fn draw(ui: &Ui, center: Pos2, icon: Icon, color: Color32) {
                 Stroke::NONE,
             ));
         }
-        Shield => {
-            line(&[
-                (10, 2),
-                (17, 5),
-                (16, 12),
-                (14, 15),
-                (10, 18),
-                (6, 15),
-                (4, 12),
-                (3, 5),
-                (10, 2),
-            ]);
-            line(&[(7, 10), (9, 12), (13, 8)]);
+        Latest => {
+            line(&[(10, 2), (10, 14)]);
+            line(&[(5, 9), (10, 14), (15, 9)]);
+            line(&[(4, 18), (16, 18)]);
         }
         Stop => outline(4., 4., 12., 12., 2),
         Tune => {
             for (x, y) in [(8., 5.), (12., 15.)] {
                 painter.line_segment([pt(2., y), pt(18., y)], pen);
-                painter.circle(pt(x, y), 2.6, WHITE, pen);
+                painter.circle(pt(x, y), 2.6, colors.surface, pen);
             }
         }
         Refresh => {
