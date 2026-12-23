@@ -18,6 +18,8 @@ Choose a package for your computer. All three include the speech recognition mod
 
 Right-click the ZIP, choose **Extract All** and open **Aspa.exe** in the extracted folder. Keep the **recognition** folder next to it. Allow microphone access if you want to dictate or speak.
 
+If Windows reports a missing MSVCP140, VCRUNTIME140 or VCOMP140 DLL, install the [Microsoft Visual C++ Redistributable for x64](https://aka.ms/vc14/vc_redist.x64.exe) and reopen Aspa.
+
 You can try a translation or [caption a video](#caption-a-call-or-video) right away. To send your voice to a call, [set up the virtual microphone](#speak-in-a-call).
 
 ### Linux
