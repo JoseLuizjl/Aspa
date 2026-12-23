@@ -80,12 +80,18 @@ fn clean(text: &str, len: usize) -> String {
     }
     if let Some(s) = t.split_inclusive(['.', '?', '!', '…']).next()
         && s.len() >= 4
-        && t[s.len()..]
-            .trim_start()
-            .strip_prefix(s)
-            .is_some_and(|r| r.trim_start().starts_with(s))
+        && let Some(rest) = t[s.len()..].trim_start().strip_prefix(s)
+        && rest.trim_start().starts_with(s)
     {
-        return String::new();
+        // A repeated prefix should not suppress a distinct sentence that follows.
+        let mut tail = rest.trim_start();
+        while let Some(next) = tail.strip_prefix(s) {
+            tail = next.trim_start();
+        }
+        if tail.is_empty() {
+            return String::new();
+        }
+        return format!("{s} {tail}");
     }
     t.to_owned()
 }
@@ -199,5 +205,9 @@ mod tests {
         assert_eq!(clean("Hello. Hello. Hello.", 16000), "");
         assert_eq!(clean("How are you?\nHow are you?", 16000), "How are you?");
         assert_eq!(clean("[BLANK_AUDIO]", 16000), "");
+        assert_eq!(
+            clean("Wait. Wait. Wait. We need more time.", 32000),
+            "Wait. We need more time."
+        );
     }
 }

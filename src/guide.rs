@@ -1,4 +1,4 @@
-use crate::{App, controls::TEAL};
+use crate::{App, controls, icons::Icon};
 use eframe::egui::{self, Context, RichText, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,17 +22,42 @@ impl App {
     }
 
     pub(super) fn show_guide(&mut self, ctx: &Context) {
+        let colors = crate::theme::palette(ctx.style().visuals.dark_mode);
         let Some(guide) = self.guide else { return };
-        let mut open = true;
         let screen = ctx.screen_rect();
-        egui::Window::new(guide.title(self.lang))
-            .id(egui::Id::new("guide"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .resizable(false)
-            .collapsible(false)
+        egui::Modal::new(egui::Id::new("guide"))
+            .frame(egui::Frame::window(&ctx.style()).shadow(egui::Shadow::NONE))
+            .backdrop_color(egui::Color32::TRANSPARENT)
             .show(ctx, |ui| {
-                ui.set_width((screen.width() - 58.).min(418.));
+                ui.visuals_mut().interact_cursor = Some(egui::CursorIcon::PointingHand);
+                let width = (screen.width() - 58.).min(418.);
+                ui.set_width(width);
+                ui.set_max_height(screen.height() - 48.);
+                let (header, _) =
+                    ui.allocate_exact_size(egui::vec2(width, 34.), egui::Sense::hover());
+                ui.painter().text(
+                    header.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    guide.title(self.lang),
+                    controls::font(20., true),
+                    colors.ink,
+                );
+                if controls::button(
+                    ui,
+                    egui::Rect::from_center_size(
+                        header.right_center() - egui::vec2(17., 0.),
+                        egui::vec2(34., 34.),
+                    ),
+                    Icon::Clear,
+                    "",
+                    ["Fechar", "Close", "Закрыть"][self.lang],
+                    controls::Tone::Quiet,
+                    true,
+                ) {
+                    self.guide = None;
+                }
+                ui.separator();
+
                 egui::ScrollArea::vertical()
                     .id_salt(guide.title(self.lang))
                     .max_height((screen.height() - 108.).max(140.))
@@ -47,15 +72,13 @@ impl App {
                         }
                     });
             });
-        if !open {
-            self.guide = None;
-        }
     }
 }
 
 fn section(ui: &mut Ui, title: &str, body: &str) {
+    let colors = crate::theme::colors(ui);
     ui.add_space(4.);
-    ui.label(RichText::new(title).strong().color(TEAL));
+    ui.label(RichText::new(title).strong().color(colors.teal));
     ui.label(body);
 }
 

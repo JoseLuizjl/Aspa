@@ -9,7 +9,7 @@ Choose a package for your computer. All three include the speech recognition mod
 | System | Download |
 | --- | --- |
 | Windows 11 x64 | [Aspa-Windows-x64.zip](https://github.com/JoseLuizjl/Aspa/releases/latest/download/Aspa-Windows-x64.zip) |
-| Debian 12 or Ubuntu 24.04, x86-64 | [aspa_0.1.0_amd64.deb](https://github.com/JoseLuizjl/Aspa/releases/download/v0.1.0/aspa_0.1.0_amd64.deb) |
+| Debian 12 or Ubuntu 24.04, x86-64 | [aspa_0.2.0_amd64.deb](https://github.com/JoseLuizjl/Aspa/releases/download/v0.2.0/aspa_0.2.0_amd64.deb) |
 | Linux x86-64, portable | [Aspa-Linux-x86_64.tar.gz](https://github.com/JoseLuizjl/Aspa/releases/latest/download/Aspa-Linux-x86_64.tar.gz) |
 
 [Release notes and SHA-256 checksums](https://github.com/JoseLuizjl/Aspa/releases/latest). The **Source code** archives are for developers.
@@ -27,7 +27,7 @@ You can try a translation or [caption a video](#caption-a-call-or-video) right a
 On Debian 12 or Ubuntu 24.04, run this command from the download folder.
 
 ```sh
-sudo apt install ./aspa_0.1.0_amd64.deb
+sudo apt install ./aspa_0.2.0_amd64.deb
 ```
 
 Open Aspa from the applications menu or run `aspa` as your regular user.
@@ -42,6 +42,8 @@ Set **From** to **Português** and **To** to **English**. Type “Você me ouve?
 - **F9** starts **Auto** mode. Speak into your microphone and pause between phrases. Aspa reads each translation aloud. Press **F9** again to stop.
 - **Replay** repeats the translation without translating it again.
 - **Shift + Enter** adds a line. **Esc** closes the open panel or cancels the current action.
+
+Use the moon or sun next to the logo to switch themes. Aspa starts in light mode and remembers your choice.
 
 Aspa follows your system language and defaults to English for other languages. **PT / EN / RU** changes the interface for this session. You choose speech and caption languages separately.
 
@@ -70,16 +72,26 @@ Tell everyone in the call before you start. Play the audio, open **Captions** an
 | What you’re listening to | Source |
 | --- | --- |
 | Desktop call | Discord, Microsoft Teams or Slack |
-| Google Meet, a web call or a video in a browser | Google Chrome, Microsoft Edge or Firefox |
+| Google Meet, a web call or a video in a browser | Google Chrome, Microsoft Edge, Firefox, Brave or Opera |
 | Another app or a local video player | PC audio |
+
+For YouTube, select the browser playing the video. If you use Brave, choose **Brave** even if Chrome is also open.
 
 Choose the spoken language and the language you want to read. Leave **Text only** selected or choose headphones under **Hear translation**. Click **Start**. The original audio keeps playing. Spoken captions use the voice settings from the main window.
 
-Changing the source or output stops capture. Click **Start** again to resume. If the app closes, Aspa stops capture. It never switches to PC audio on its own. Closing the captions panel clears its history.
+Use **Collapse** to hide the audio and language controls. **Settings** brings them back. Scroll up to read earlier lines, then choose **Jump to latest** to follow new captions. With **Show original** on, longer phrases can appear as a local preview while the speaker is still talking. Aspa translates the completed phrase. A preview may change and stays out of history. If translation fails, the original appears with **Translation unavailable**.
+
+Changing the source or output stops capture. Click **Start** again to resume. If the app closes, Aspa stops capture. It never switches to PC audio on its own. Closing the captions panel stops capture and clears the live view.
 
 On **Windows**, browser capture includes all tabs and windows. Mute unrelated tabs. **PC audio** includes notifications and other apps but excludes Aspa.
 
 On **Linux**, Aspa needs a single playback stream from the selected app and an audio server that supports stream monitoring. If several tabs have sound, leave just one playing. Restart captions if the app opens a new stream. **PC audio** includes everything on the default output, including Aspa. Use a separate output for spoken captions to avoid feedback. Some protected content blocks capture.
+
+## History
+
+Open **History** beside the info button in the main window. Search the original or translated text, filter by language and source, or switch between newest and oldest first. Conversation entries appear under both STT and TTS. Live captions have their own filter.
+
+Click a phrase to select or deselect it. **Delete selected** removes the marked phrases, including selections hidden by a filter. **Delete all** asks for confirmation and clears all sources. Aspa keeps the last 80 entries in RAM until you quit. Deleting history leaves the translation and voice cache unchanged.
 
 ## Voices and privacy
 
@@ -142,7 +154,7 @@ On **Linux**, minimize Aspa to keep it running. Desktops with a StatusNotifier t
 
 **STT** shows how long it took to transcribe your speech. **Translation** times the text translation. **TTS** stops when the first audio segment is ready. These times exclude pauses, queueing, playback adjustments, buffering and delays in the call itself.
 
-Aspa waits 200–400 ms for a pause and splits continuous speech about every six seconds. It releases the microphone when you stop recording but keeps Whisper ready for up to 30 seconds. Captions use a separate process.
+Aspa waits 180–260 ms for a pause in captions or 200–400 ms in conversation mode and splits continuous speech about every six seconds. It releases the microphone when you stop recording but keeps Whisper ready for up to 30 seconds. Captions use a separate process.
 
 ## Development
 

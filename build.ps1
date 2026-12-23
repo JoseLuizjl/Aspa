@@ -11,6 +11,10 @@ if ($LASTEXITCODE) { throw 'The offline tests failed. Check the test output abov
 cargo build --release --locked --bin aspa
 if ($LASTEXITCODE) { throw 'Cargo could not build Aspa. Check the compiler output above.' }
 $targetDir = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+# Both executables load the worker and its model from an adjacent directory.
+$runtime = Join-Path $targetDir 'release/recognition'
+New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+Copy-Item bin/recognition/aspa-engine.exe,bin/recognition/ggml*.dll,bin/recognition/whisper.dll,bin/recognition/ggml-tiny-q5_1.bin,bin/recognition/whisper-*-LICENSE.txt -Destination $runtime
 Copy-Item -LiteralPath assets/Aspa.ico -Destination bin/Aspa.ico
 Copy-Item -LiteralPath (Join-Path $targetDir 'release/aspa.exe') -Destination bin/Aspa.exe
 if ($Benchmark) {

@@ -1,7 +1,4 @@
-use crate::{
-    App,
-    controls::{RED, TEAL},
-};
+use crate::App;
 use anyhow::{Context, Result};
 use aspa::{memory::Memory, pipeline::Services};
 use eframe::egui::{RichText, Ui};
@@ -94,6 +91,7 @@ impl App {
     }
 
     pub(super) fn memory_controls(&mut self, ui: &mut Ui) {
+        let colors = crate::theme::colors(ui);
         let lang = self.lang;
         let tr = |v: [&'static str; 3]| v[lang];
         let mode = self.storage.mode;
@@ -105,7 +103,7 @@ impl App {
             Mode::Remember => tr(["Ativa", "On", "Включена"]),
         };
         let mut change = None;
-        eframe::egui::CollapsingHeader::new(RichText::new(format!("{title} · {status}")).color(TEAL).strong()).id_salt("memory").show(ui,|ui|{
+        eframe::egui::CollapsingHeader::new(RichText::new(format!("{title} · {status}")).color(colors.teal).strong()).id_salt("memory").show(ui,|ui|{
             ui.label(tr([
                 "Salve neste computador suas frases, traduções e o áudio gerado pelo Aspa. A memória não inclui legendas nem gravações do microfone.",
                 "Save your phrases, translations and generated audio on this computer. Aspa leaves out captions and microphone recordings.",
@@ -135,7 +133,7 @@ impl App {
                 if self.storage.confirm {
                     ui.label(tr(["Apagar todas as frases, traduções e vozes salvas?","Delete all saved phrases, translations and audio?","Удалить все сохранённые фразы, переводы и озвучку?"]));
                     ui.horizontal_wrapped(|ui|{
-                        if ui.button(RichText::new(tr(["Apagar","Delete","Удалить"])).color(RED)).clicked(){ change=Some((mode,true)); }
+                        if ui.button(RichText::new(tr(["Apagar","Delete","Удалить"])).color(colors.red)).clicked(){ change=Some((mode,true)); }
                         if ui.button(tr(["Cancelar","Cancel","Отмена"])).clicked(){self.storage.confirm=false;}
                     });
                 } else if ui.button(tr(["Limpar memória","Clear memory","Очистить память"])).clicked(){
@@ -143,7 +141,7 @@ impl App {
                     self.storage.cleared=false;
                 }
                 if self.storage.cleared {
-                    ui.colored_label(TEAL,tr(["Memória apagada.","Memory cleared.","Память очищена."]));
+                    ui.colored_label(colors.teal,tr(["Memória apagada.","Memory cleared.","Память очищена."]));
                 }
             });
         });
@@ -154,7 +152,7 @@ impl App {
             self.storage.confirm = false;
         }
         if self.storage.failed || self.services.memory.failed() {
-            ui.colored_label(RED,tr([
+            ui.colored_label(colors.red,tr([
                 "Não foi possível salvar as alterações. Confira o espaço em disco e a permissão de escrita na pasta de dados.",
                 "Aspa couldn’t update local memory. Check free space and write access to the data folder.",
                 "Не удалось обновить локальную память. Проверьте место на диске и права на запись в папку данных.",

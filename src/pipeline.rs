@@ -41,7 +41,14 @@ impl Mode {
         }
     }
 }
+enum AudioChunk {
+    Preview(Vec<i16>),
+    Final(Vec<i16>),
+}
+
 pub enum Update {
+    Preview(String),
+    Untranslated(String),
     Heard(String, u128),
     Translated(String, String, u128),
     Playing(Voice, u128),
@@ -78,6 +85,8 @@ pub struct Job {
     pub services: Arc<Services>,
 }
 pub struct Session {
+    pub from: usize,
+    pub to: usize,
     pub stop: Stop,
     pub finish: Stop,
     pub rx: Receiver<Update>,
@@ -95,6 +104,8 @@ impl Job {
         let finish = Stop::default();
         let mode = self.mode;
         let state = Session {
+            from: self.from,
+            to: self.to,
             stop: stop.clone(),
             finish: finish.clone(),
             rx,
@@ -114,9 +125,9 @@ impl Job {
         state
     }
     fn run(&self, tx: &Sender<Update>, stop: &Stop, finish: &Stop) -> Result<()> {
-        let (phrases, rx) = bounded(2);
+        let (phrases, rx) = bounded(if self.mode.captions() { 5 } else { 2 });
         let (texts, results) = bounded(1);
-        let (recognized, decoded) = bounded(1);
+        let (recognized, decoded) = bounded(if self.mode.captions() { 4 } else { 1 });
         let mut player = None;
         if !matches!(
             self.mode,
@@ -156,7 +167,22 @@ impl Job {
                     } else {
                         self.services.warm.acquire(threads)?
                     };
-                    while let Ok(pcm) = rx.recv() {
+                    while let Ok(chunk) = rx.recv() {
+                        let pcm = match chunk {
+                            AudioChunk::Final(pcm) => pcm,
+                            AudioChunk::Preview(pcm) => {
+                                // Never queue speculative work behind a completed phrase.
+                                if rx.is_empty() && recognized.is_empty() {
+                                    let draft = decoder
+                                        .decode(&pcm, self.from, &stop_worker)
+                                        .map_err(|e| Issue::Decode.wrap(e))?;
+                                    if !draft.is_empty() && rx.is_empty() {
+                                        tx.send(Update::Preview(draft))?;
+                                    }
+                                }
+                                continue;
+                            }
+                        };
                         stop_worker.check()?;
                         let start = Instant::now();
                         let text = decoder
@@ -164,6 +190,9 @@ impl Job {
                             .map_err(|e| Issue::Decode.wrap(e))?;
                         if text.is_empty() {
                             ensure!(self.mode != Mode::Dictate, Issue::Silence);
+                            if self.mode.captions() {
+                                tx.send(Update::Preview(String::new()))?;
+                            }
                             continue;
                         }
                         let elapsed = start.elapsed().as_millis();
@@ -230,10 +259,21 @@ impl Job {
         let t = if self.mode == Mode::Replay {
             text.clone()
         } else {
-            self.services
+            match self
+                .services
                 .translator
                 .translate(&text, self.from, self.to)
-                .map_err(|e| Issue::Translation.wrap(e))?
+            {
+                Ok(value) => value,
+                Err(err) => {
+                    let err = Issue::Translation.wrap(err);
+                    if self.mode.captions() && Issue::from_error(&err) == Issue::Translation {
+                        updates.send(Update::Untranslated(text))?;
+                        return Ok(());
+                    }
+                    return Err(err);
+                }
+            }
         };
         let elapsed = start.elapsed().as_millis();
         // A caption can be read while the previous phrase is still playing.
@@ -313,7 +353,7 @@ impl Job {
             result
         })
     }
-    fn listen(&self, phrases: Sender<Vec<i16>>, stop: &Stop, finish: &Stop) -> Result<()> {
+    fn listen(&self, phrases: Sender<AudioChunk>, stop: &Stop, finish: &Stop) -> Result<()> {
         let (send, recv) = bounded(64);
         let failed = Arc::new(AtomicBool::new(false));
         let mut mic = None;
@@ -349,7 +389,11 @@ impl Job {
                 .context(Issue::Mic)?,
             );
         }
-        let mut gate = Gate::default();
+        let mut gate = if self.mode.captions() {
+            Gate::for_captions()
+        } else {
+            Gate::default()
+        };
         let mut frame = [0i16; FRAME];
         let mut used = 0;
         let mut dictation = Vec::new();
@@ -362,7 +406,7 @@ impl Job {
                     || start.elapsed().as_secs() >= 25)
             {
                 dictation.truncate(400000);
-                phrases.send(dictation)?;
+                phrases.send(AudioChunk::Final(dictation))?;
                 break;
             }
             match recv.recv_timeout(Duration::from_millis(25)) {
@@ -375,13 +419,17 @@ impl Job {
                             used = 0;
                             if let Some(pcm) = gate.push(&frame) {
                                 ensure!(
-                                    phrases.try_send(pcm).is_ok(),
+                                    phrases.try_send(AudioChunk::Final(pcm)).is_ok(),
                                     if self.mode.captions() {
                                         Issue::CaptionBacklog
                                     } else {
                                         Issue::Backlog
                                     }
                                 );
+                            } else if phrases.is_empty()
+                                && let Some(preview) = gate.preview()
+                            {
+                                let _ = phrases.try_send(AudioChunk::Preview(preview));
                             }
                         }
                     }
@@ -426,6 +474,33 @@ mod tests {
         assert!(
             matches!(ui.try_recv(), Ok(Update::Translated(src, dst, _)) if src == "Hello" && dst == "Hello")
         );
+        assert!(playback.is_empty());
+    }
+
+    #[test]
+    fn translation_failure_preserves_the_original_and_allows_the_next_caption() {
+        let job = Job {
+            mode: Mode::Caption(Source::Brave),
+            from: 1,
+            to: 0,
+            voice: Voice::Local,
+            mix: Mix::default(),
+            input: None,
+            output: None,
+            text: String::new(),
+            services: Arc::new(Services::new().unwrap()),
+        };
+        let (updates, ui) = bounded(2);
+        let (texts, playback) = bounded(1);
+        let stop = Stop::default();
+        // Exceed the translator's input limit to exercise failure without network access.
+        let original = "a".repeat(1001);
+        job.translate(original.clone(), &texts, &updates, &stop)
+            .unwrap();
+        job.translate("Yes.".into(), &texts, &updates, &stop)
+            .unwrap();
+        assert!(matches!(ui.try_recv(),Ok(Update::Untranslated(text)) if text==original));
+        assert!(matches!(ui.try_recv(),Ok(Update::Translated(_,dst,_)) if dst=="Sim."));
         assert!(playback.is_empty());
     }
 

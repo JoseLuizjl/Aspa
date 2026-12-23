@@ -1,6 +1,5 @@
 use crate::{
     App,
-    controls::{self, MUTED, RED, TEAL, WHITE},
     desktop::{Desktop, Event},
     shortcuts::{ACTIONS, Action, Preferences, Shortcut},
 };
@@ -8,6 +7,7 @@ use aspa::pipeline::Mode;
 use eframe::egui::{self, Context, Key, RichText};
 
 pub enum Notice {
+    Theme,
     Read,
     Occupied(String),
     Tray,
@@ -17,6 +17,7 @@ pub enum Notice {
 impl Notice {
     pub fn message(&self, lang: usize) -> String {
         match self {
+            Self::Theme => ["Não foi possível salvar o tema.", "Could not save the theme.", "Не удалось сохранить тему."][lang].into(),
             Self::Read => [
                 "O Aspa não carregou seus atalhos. Confira as teclas em Atalhos e clique em Salvar.",
                 "Couldn’t load your settings. Open Shortcuts, check the keys and click Save.",
@@ -122,6 +123,7 @@ impl Background {
             .find(|a| self.prefs.keys[*a as usize] == Some(k))
     }
     fn settings(&mut self, ctx: &Context, l: usize) {
+        let colors = crate::theme::palette(ctx.style().visuals.dark_mode);
         let Some(draft) = &mut self.draft else {
             return;
         };
@@ -153,7 +155,7 @@ impl Background {
             }
             #[cfg(windows)]
             ui.checkbox(&mut draft.global,tr(["Usar atalhos em outros aplicativos","Use shortcuts in other apps","Использовать клавиши в других приложениях"]));
-            ui.label(RichText::new(tr(["Clique em um atalho e pressione a nova combinação. Use F1 a F11 ou Ctrl/Alt com uma letra ou número.","Click a shortcut and press a combination. Use F1–F11 or Ctrl/Alt with a letter or number.","Нажмите на комбинацию и задайте новую. F1–F11 или Ctrl/Alt с буквой или цифрой."])).size(14.).color(MUTED));
+            ui.label(RichText::new(tr(["Clique em um atalho e pressione a nova combinação. Use F1 a F11 ou Ctrl/Alt com uma letra ou número.","Click a shortcut and press a combination. Use F1–F11 or Ctrl/Alt with a letter or number.","Нажмите на комбинацию и задайте новую. F1–F11 или Ctrl/Alt с буквой или цифрой."])).size(14.).color(colors.muted));
             ui.add_space(4.);
             for a in ACTIONS{
                 ui.push_id(a as usize,|ui|ui.horizontal(|ui|{
@@ -163,7 +165,7 @@ impl Background {
                         else{key.map(|k|k.to_string()).unwrap_or_else(||"—".into())};
                     ui.add_sized([(width-202.).max(102.),34.],egui::Label::new(a.title(l)).wrap());
                     let size=(ui.available_width()-44.).max(84.);
-                    let b=egui::Button::new(RichText::new(text).size(14.).color(if active{WHITE}else{TEAL})).fill(if active{TEAL}else{controls::TINT}).corner_radius(7);
+                    let b=egui::Button::new(RichText::new(text).size(14.).color(if active{colors.surface}else{colors.teal})).fill(if active{colors.teal}else{colors.tint}).corner_radius(7);
                     if ui.add_sized([size,34.],b).clicked(){
                         self.capture=if active{None}else{Some(a)};self.error.clear();
                     }
@@ -173,14 +175,14 @@ impl Background {
                 }));
             }
             ui.add_space(3.);
-            ui.label(RichText::new(tr(["Enter lê a tradução. Shift + Enter pula uma linha. Esc cancela.","Enter reads the translation aloud. Shift + Enter adds a line. Esc cancels.","Enter — озвучить, Shift + Enter — новая строка. Esc — отмена."])).color(MUTED).size(13.5));
+            ui.label(RichText::new(tr(["Enter lê a tradução. Shift + Enter pula uma linha. Esc cancela.","Enter reads the translation aloud. Shift + Enter adds a line. Esc cancels.","Enter — озвучить, Shift + Enter — новая строка. Esc — отмена."])).color(colors.muted).size(13.5));
         });
         ui.separator();
-        if !self.error.is_empty(){ui.colored_label(RED,&self.error);}
+        if !self.error.is_empty(){ui.colored_label(colors.red,&self.error);}
         ui.horizontal_wrapped(|ui|{
             if ui.button(tr(["Restaurar","Reset","Сбросить"])).clicked(){*draft=Preferences::default();self.capture=None;self.error.clear();}
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                let b=egui::Button::new(RichText::new(tr(["Salvar","Save","Сохранить"])).color(WHITE)).fill(TEAL).corner_radius(7);
+                let b=egui::Button::new(RichText::new(tr(["Salvar","Save","Сохранить"])).color(colors.surface)).fill(colors.teal).corner_radius(7);
                 save=ui.add_enabled(self.capture.is_none(),b).clicked();
                 cancel=ui.button(tr(["Cancelar","Cancel","Отмена"])).clicked();
             });

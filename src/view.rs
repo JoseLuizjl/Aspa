@@ -4,8 +4,11 @@ use super::{
     icons::{self, Icon},
 };
 use aspa::{audio::Mix, pipeline::Mode};
-use eframe::egui::{self, Align2, Color32, Context, Key, Rect, Ui, UiBuilder, vec2};
+use eframe::egui::{self, Align2, Context, Key, Rect, Ui, UiBuilder, vec2};
 use std::time::Duration;
+fn history_margin(width: f32) -> f32 {
+    if width >= 600. { 208. } else { 130. }
+}
 struct Layout {
     compact: bool,
     wide: bool,
@@ -45,6 +48,7 @@ impl Layout {
 }
 impl App {
     pub(super) fn render(&mut self, ctx: &Context) {
+        let colors = crate::theme::palette(ctx.style().visuals.dark_mode);
         self.poll();
         self.handle_desktop(ctx);
         if self.active.is_some() || self.cap.is_some() {
@@ -57,12 +61,13 @@ impl App {
         {
             match (self.guide, self.captions) {
                 (Some(_), _) => self.guide = None,
+                _ if self.history.open => self.history.close(),
                 (_, true) => self.captions = false,
                 _ => cancel = true,
             }
         }
         egui::TopBottomPanel::top("header")
-            .frame(egui::Frame::NONE.fill(WHITE))
+            .frame(egui::Frame::NONE.fill(colors.surface))
             .show_separator_line(false)
             .exact_height(62.)
             .show(ctx, |ui| self.header(ui));
@@ -79,17 +84,20 @@ impl App {
                     .map(|n| n.message(self.lang))
             });
         let height = alert.as_ref().map_or(44., |text| {
-            let width = (ctx.available_rect().width() - 88.).max(160.);
-            let galley = ctx.fonts(|f| f.layout(text.clone(), font(14.4, false), RED, width));
+            let width = (ctx.available_rect().width()
+                - history_margin(ctx.available_rect().width()))
+            .max(160.);
+            let galley =
+                ctx.fonts(|f| f.layout(text.clone(), font(14.4, false), colors.red, width));
             (galley.size().y + 12.).clamp(44., 110.)
         });
         egui::TopBottomPanel::bottom("status")
-            .frame(egui::Frame::NONE.fill(WHITE))
+            .frame(egui::Frame::NONE.fill(colors.surface))
             .show_separator_line(false)
             .exact_height(height)
             .show(ctx, |ui| self.footer(ui, alert));
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(PAGE))
+            .frame(egui::Frame::NONE.fill(colors.page))
             .show(ctx, |ui| {
                 let size = ui.available_size();
                 egui::ScrollArea::vertical()
@@ -110,21 +118,16 @@ impl App {
         self.show_guide(ctx);
         self.show_captions(ctx);
         self.background_ui(ctx);
+        self.history.show(ctx, self.lang);
     }
     fn header(&mut self, ui: &mut Ui) {
+        let colors = crate::theme::colors(ui);
         let b = ui.max_rect();
         let w = b.width();
         let compact = w < 558.;
         let edge = if compact { 14. } else { 24. };
         let at = b.min;
         icons::mark(ui, at + vec2(edge, 9.));
-        ui.painter().text(
-            at + vec2(edge + 54., 31.),
-            Align2::LEFT_CENTER,
-            "Aspa",
-            font(30., true),
-            INK,
-        );
         let end = w - edge;
         pick(
             ui,
@@ -137,7 +140,7 @@ impl App {
         ui.painter().rect_filled(
             area(at, end - if compact { 70. } else { 77. }, 21., 1., 20.),
             0,
-            LINE,
+            colors.line,
         );
         let guide_w = if compact { 39. } else { 109. };
         let guide_x = if compact {
@@ -149,6 +152,47 @@ impl App {
         let cc_w = if compact { 39. } else { 119. };
         let name = ["Atalhos", "Shortcuts", "Клавиши"][self.lang];
         let sw = if w < 610. { 39. } else { 111. };
+        let available = guide_x - 16. - cc_w - sw - edge;
+        let theme_x = if available >= 168. {
+            ui.painter().text(
+                at + vec2(edge + 54., 31.),
+                Align2::LEFT_CENTER,
+                "Aspa",
+                font(30., true),
+                colors.ink,
+            );
+
+            edge + 124.
+        } else {
+            edge + 56.
+        };
+        let dark = ui.visuals().dark_mode;
+        let hint = if dark {
+            ["Usar tema claro", "Use light theme", "Светлая тема"]
+        } else {
+            ["Usar tema escuro", "Use dark theme", "Тёмная тема"]
+        };
+        if button(
+            ui,
+            area(at, theme_x, 13., 36., 36.),
+            if dark { Icon::Sun } else { Icon::Moon },
+            "",
+            hint[self.lang],
+            Tone::Quiet,
+            true,
+        ) {
+            ui.ctx().set_theme(if dark {
+                egui::Theme::Light
+            } else {
+                egui::Theme::Dark
+            });
+            ui.ctx().request_repaint();
+            if let Some(path) = &self.theme_path
+                && crate::theme::save(path, !dark).is_err()
+            {
+                self.background.notice = Some(crate::background::Notice::Theme);
+            }
+        }
         if button(
             ui,
             area(at, guide_x - 16. - cc_w - sw, 13., sw, 36.),
@@ -196,16 +240,17 @@ impl App {
         }
     }
     fn footer(&mut self, ui: &mut Ui, alert: Option<String>) {
+        let colors = crate::theme::colors(ui);
         let r = ui.max_rect();
         let l = self.lang;
         let tr = |a: [&'static str; 3]| a[l];
-        let mut color = TEAL;
+        let mut color = colors.teal;
         let mut message = String::new();
         if let Some(alert) = alert {
-            color = RED;
+            color = colors.red;
             message = alert;
         } else if self.mix.volume == 0. {
-            color = RED;
+            color = colors.red;
             message = tr([
                 "Aumente o volume para ouvir a voz.",
                 "Turn up the volume to hear speech.",
@@ -267,7 +312,7 @@ impl App {
                     ])
                     .into();
                 } else {
-                    color = Color32::from_rgb(237, 146, 30);
+                    color = egui::Color32::from_rgb(237, 146, 30);
                     message = tr([
                         "Use os fones para testar e CABLE Input para falar na chamada.",
                         "Use headphones to test or CABLE Input for calls.",
@@ -278,14 +323,24 @@ impl App {
             }
         }
         ui.painter()
-            .rect_filled(area(r.min, 0., 0., r.width(), 1.), 0, LINE);
+            .rect_filled(area(r.min, 0., 0., r.width(), 1.), 0, colors.line);
         ui.painter()
             .circle_filled(r.left_center() + vec2(22., 0.), 4., color);
-        let label = area(r.min, 37., 0., r.width() - 88., r.height());
-        let tint = if color == RED { RED } else { INK };
+        let label = area(
+            r.min,
+            37.,
+            0.,
+            r.width() - history_margin(r.width()),
+            r.height(),
+        );
+        let tint = if color == colors.red {
+            colors.red
+        } else {
+            colors.ink
+        };
         let mut job =
             egui::text::LayoutJob::simple(message.clone(), font(14.4, false), tint, label.width());
-        if color != RED {
+        if color != colors.red {
             job.wrap.max_rows = 2;
         } else {
             job.wrap.max_rows = 6;
@@ -298,6 +353,25 @@ impl App {
         );
         ui.interact(label, ui.id().with("status"), egui::Sense::hover())
             .on_hover_text(message);
+        let history_label = tr(["Histórico", "History", "История"]);
+        let margin = history_margin(r.width());
+        if button(
+            ui,
+            area(
+                r.min,
+                r.width() - margin + 42.,
+                (r.height() - 34.) / 2.,
+                margin - 100.,
+                34.,
+            ),
+            Icon::History,
+            if r.width() >= 600. { history_label } else { "" },
+            history_label,
+            Tone::Quiet,
+            true,
+        ) {
+            self.history.open = true;
+        }
         if button(
             ui,
             area(r.min, r.width() - 51., (r.height() - 34.) / 2., 34., 34.),
@@ -495,6 +569,7 @@ impl App {
         self.actual.clear();
     }
     fn editor(&mut self, ui: &mut Ui, r: Rect, idle: bool) -> bool {
+        let colors = crate::theme::colors(ui);
         let l = self.lang;
         let tr = |a: [&'static str; 3]| a[l];
         let w = r.width();
@@ -507,7 +582,7 @@ impl App {
             && !self.background.editing()
             && focused
             && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
-        ui.painter().rect_filled(r, 15, WHITE);
+        ui.painter().rect_filled(r, 15, colors.surface);
         ui.painter().rect_filled(
             bottom,
             egui::CornerRadius {
@@ -516,12 +591,12 @@ impl App {
                 nw: 0,
                 ne: 0,
             },
-            Color32::from_rgb(231, 246, 241),
+            colors.translation_bg,
         );
         ui.painter().rect_stroke(
             r,
             15,
-            egui::Stroke::new(1f32, if focused { GREEN } else { LINE }),
+            egui::Stroke::new(1f32, if focused { colors.green } else { colors.line }),
             egui::StrokeKind::Inside,
         );
         let label = tr(["Mensagem", "Message", "Сообщение"]);
@@ -530,7 +605,7 @@ impl App {
             Align2::LEFT_CENTER,
             label,
             font(15., true),
-            INK,
+            colors.ink,
         );
         let len = self.text.encode_utf16().count();
         ui.painter().text(
@@ -538,7 +613,7 @@ impl App {
             Align2::RIGHT_CENTER,
             format!("{len} / 1000"),
             font(13.6, false),
-            if len > 1000 { RED } else { MUTED },
+            if len > 1000 { colors.red } else { colors.muted },
         );
         if button(
             ui,
@@ -570,7 +645,7 @@ impl App {
                         .id(id)
                         .frame(false)
                         .font(font(20., false))
-                        .text_color(INK)
+                        .text_color(colors.ink)
                         .margin(egui::Margin::ZERO)
                         .desired_width(f32::INFINITY)
                         .desired_rows(1)
@@ -583,7 +658,7 @@ impl App {
                                 "Введите сообщение…",
                             ]))
                             .font(font(19., false))
-                            .color(Color32::from_rgb(100, 125, 139)),
+                            .color(colors.placeholder),
                         ),
                 );
                 response.widget_info(|| {
@@ -603,7 +678,7 @@ impl App {
             Align2::LEFT_CENTER,
             tr(["Tradução", "Translation", "Перевод"]),
             font(15., true),
-            TEAL,
+            colors.teal,
         );
         copy_translation(
             ui,
@@ -624,10 +699,10 @@ impl App {
                             "Your translation will appear here",
                             "Здесь появится перевод",
                         ]),
-                        Color32::from_rgb(74, 120, 112),
+                        colors.translation_hint,
                     )
                 } else {
-                    (self.translated.as_str(), Color32::from_rgb(0, 94, 81))
+                    (self.translated.as_str(), colors.translation)
                 };
                 ui.add(
                     egui::Label::new(egui::RichText::new(msg).font(font(20., false)).color(color))
@@ -637,23 +712,24 @@ impl App {
         enter
     }
     fn audio_panel(&mut self, ui: &mut Ui, r: Rect, stack: bool) {
+        let colors = crate::theme::colors(ui);
         let l = self.lang;
         let tr = |a: [&'static str; 3]| a[l];
         let w = r.width() - 36.;
         let at = r.min + vec2(18., 0.);
-        card(ui, r, 15, WHITE, LINE);
+        card(ui, r, 15, colors.surface, colors.line);
         let mut settings = ui.new_child(UiBuilder::new().id_salt("audio").max_rect(r));
         if self.active.is_some() {
             settings.disable();
         }
         let ui = &mut settings;
-        icons::draw(ui, at + vec2(10., 26.), Icon::Tune, TEAL);
+        icons::draw(ui, at + vec2(10., 26.), Icon::Tune, colors.teal);
         ui.painter().text(
             at + vec2(28., 26.),
             Align2::LEFT_CENTER,
             tr(["Voz e áudio", "Voice & audio", "Голос и звук"]),
             font(18., true),
-            INK,
+            colors.ink,
         );
         let reset = tr(["Restaurar", "Reset", "Сбросить"]);
         if button(

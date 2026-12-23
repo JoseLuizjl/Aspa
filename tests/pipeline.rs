@@ -89,3 +89,54 @@ fn silent_playback() {
     stop.cancel();
     assert!(player.play(&silence, Mix::default(), &stop).is_err());
 }
+
+#[test]
+#[ignore = "requires a local English voice and the recognition engine"]
+fn caption_timing() {
+    use aspa::gate::{FRAME, Gate};
+    let service = Services::new().unwrap();
+    let stop = Stop::default();
+    let mut decoder = Decoder::open(2).unwrap();
+    for (text, peak) in [
+        ("Can you hear me?", 12000),
+        ("Can you hear me?", 12000),
+        ("Can you hear me?", 720),
+        ("Yes.", 12000),
+        (
+            "We need to leave before the rain starts. Please remember to bring your coat.",
+            12000,
+        ),
+        (
+            "I think we should take a look at the next example because it explains how everything works together.",
+            12000,
+        ),
+    ] {
+        let (_, clip) = service.synth.get(text, 1, Voice::Local, &stop).unwrap();
+        let pcm = aspa::audio::render(&clip, 16000, Mix::default());
+        let max = pcm.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
+        let mut gate = Gate::for_captions();
+        let mut result = Vec::new();
+        let mut audio: Vec<i16> = pcm.iter().map(|s| (s / max * peak as f32) as i16).collect();
+        audio.resize(audio.len() + 16000, 0);
+        for (i, chunk) in audio.as_chunks::<FRAME>().0.iter().enumerate() {
+            if let Some(samples) = gate.push(chunk) {
+                let start = Instant::now();
+                let words = decoder.decode(&samples, 1, &stop).unwrap();
+                result.push(((i + 1) * 20, start.elapsed().as_millis(), words));
+            } else if let Some(preview) = gate.preview() {
+                let start = Instant::now();
+                let words = decoder.decode(&preview, 1, &stop).unwrap();
+                println!(
+                    "preview at {}ms + {}ms {words}",
+                    (i + 1) * 20,
+                    start.elapsed().as_millis()
+                );
+            }
+        }
+        assert!(
+            result.iter().any(|(_, _, s)| !s.is_empty()),
+            "No caption for {text}"
+        );
+        println!("peak={peak} {text} {result:?}");
+    }
+}
