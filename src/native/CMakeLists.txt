@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.16)
+project(aspa_engine LANGUAGES C CXX)
+
+set(BUILD_SHARED_LIBS OFF)
+set(WHISPER_BUILD_EXAMPLES OFF)
+set(WHISPER_BUILD_SERVER OFF)
+set(WHISPER_BUILD_TESTS OFF)
+set(GGML_OPENMP OFF)
+set(GGML_NATIVE OFF)
+# A portable x64 build must not require the build machine's instruction set.
+foreach(feature SSE42 AVX AVX2 BMI2 FMA F16C)
+    set(GGML_${feature} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory("${WHISPER_SOURCE}" whisper EXCLUDE_FROM_ALL)
+add_executable(aspa-engine recognition.cpp)
+target_compile_features(aspa-engine PRIVATE cxx_std_17)
+target_link_libraries(aspa-engine PRIVATE whisper)

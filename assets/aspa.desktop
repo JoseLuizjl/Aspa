@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Aspa
+Comment=Translate speech and follow calls with live captions
+Comment[pt]=Traduza conversas e veja legendas em chamadas
+Comment[ru]=Голосовой перевод и субтитры для звонков
+Exec=aspa
+Icon=aspa
+Categories=AudioVideo;Audio;Utility;
+Terminal=false
+StartupWMClass=aspa
